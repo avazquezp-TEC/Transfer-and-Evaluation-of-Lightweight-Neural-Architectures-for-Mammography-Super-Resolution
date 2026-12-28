@@ -1,6 +1,4 @@
 """
-source ~/model_test/SRIR/tf_venv/bin/activate
-sftp://10.48.9.141/home/angel/
 select_mammo_images.py
 =========================
 Selects balanced images from mammo-bench.csv for SR finetuning (TRAIN / VAL)
