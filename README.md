@@ -10,26 +10,34 @@ This repository requieres Python 3.11
 │   ├── mammo_train/          # Sampled Mammo balanced training patches
 │   └── mammo_val/            # Sampled Mammo balanced validation patches
 ├── Data/
+│   ├── degradation_log.csv   # Register of the degradation
 │   └── High/                 # High resolution datasets
-│   │   └── mammo_val/        # HR mammography images
+│   │   └── mammo_test/       # HR mammography images
 │   └── Lowx2/                # LR resolution datasets (scale x2)
-│   │   └── mammo_val/        # LR mammography images available after executing 5_min_test.py
+│   │   └── mammo_test/       # LR mammography images obtained with bsrgan_degrade_dataset.py
+│   │   │   ├──  mild/
+│   │   │   ├──  moderate/
+│   │   │   └── severe/
 │   └── Lowx4/                # LR resolution datasets (scale x2)
-│       └── mammo_val/        # LR mammography images available after executing 5_min_test.py
+│   │   └── mammo_test/       # LR mammography images obtained with bsrgan_degrade_dataset.py
+│   │   │   ├──  mild/
+│   │   │   ├──  moderate/
+│   │   │   └── severe/
 ├── pareto_models.csv         # Architecture configuration definitions
 ├── top_5_pareto_global.csv   # Comprehensive performance description
 │                               metrics for Pareto frontiers
 ├── 1_get_data.py             # Download the DATASET and Data folders
 ├── 2_select_mammo_images.py  # Balanced dataset sampler for Mammography
 │                               targets
-├── mammo_degradation.py      # Blind degradation execution pipeline
+├── mammo_degradation.py      # Degradation execution pipeline
 │                              (Med-BSR model adaptation)
 ├── 3_TrainSR_GPU.py          # Stage 1 & Stage 2 Coarse Trainer for
 │                               Natural Domains (DIV2K)
 └── 4_finetune_mammo_SR.py    # Domain Adaptation Fine-Tuning Controller
 │                               for Medical Scans
-└── 5_main_test.py            # Creation of LR images for testing. And inference of algorithms
+└── 5_main_test.py            # Inference of architectures
 └── 6_mean_psnr_per_seed.py   # Generates figures for paper
+└── bsrgan_degrade_dataset.py # Creation of LR images for testing
 ```
 
 ## Dataset Setup
@@ -91,10 +99,9 @@ You can modify the architecture according to the BASS search space specification
 
 ## 🏋️‍♂️ Training Phase 1: Natural Images (DIV2K)
 
-The candidate architectures extracted from the genetic search are built as highly performant RCAN (Residual Channel Attention Network) models. Initial coarse training is conducted via `III_TrainSR_GPU.py` inside a 2-Stage optimization loop:
+The candidate architectures extracted from the genetic search are built as highly performant RCAN (Residual Channel Attention Network) models. Initial coarse training is conducted via `III_TrainSR_GPU.py` :
 
 * **Stage 1:** Coarse feature training mapping L1 loss functions on targeted crops.
-* **Stage 2:** Context scale expansion (doubling spatial window dimensions to $128 \times 128$) to improve global context awareness.
 
 ### 🚀 Running the Experiments (Paper Benchmarks)
 To replicate the exact training routine used in our paper, trigger the script by specifying the upscale factor:
@@ -198,46 +205,136 @@ outputs{scale}x/mammo_blindSR{run_id}/gene_{gen_id}/
 The description of degrade process is ilustrated here:
 ![workflow](figs/degrade_process.svg)
 
+## Dataset Degradation (BSRGAN-Inspired)
+
+To evaluate models under realistic, unseen degradations, we use `bsrgan_degrade_dataset.py`, which implements a full-image blind degradation strategy inspired by [cszn/BSRGAN](https://github.com/cszn/BSRGAN) (Zhang et al., ICCV 2021). Unlike patch-based training pipelines, this script degrades whole images while preserving the randomized operation order of the original formulation and logging exact metadata for reproducibility.
+
+### Severity Profiles
+
+Degradation is stratified into three controlled severity levels—`mild`, `moderate`, and `severe`—determined jointly by blur, additive Gaussian noise, JPEG compression quality, and the probability of applying Gaussian prefiltering followed by strided downsampling. Resampling operators (`bilinear`, `bicubic`, and `area`) are sampled uniformly across all levels because they represent distinct interpolation methods rather than an ordinal degradation scale.
+
+| Severity | Isotropic Blur ($\sigma$) | Anisotropic Blur ($\lambda_1, \lambda_2$) | Gaussian Noise ($\sigma_{8\text{-bit}}$) | JPEG Quality | Strided Downsampling Prob. |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **mild** | 0.1 – 0.8 | 0.1 – 2.0 | 2 – 8 / 255 | 75 – 95 | 0% |
+| **moderate** | 0.8 – 1.6 | 2.0 – 4.0 | 9 – 16 / 255 | 50 – 74 | 25% |
+| **severe** | 1.6 – 2.8 | 4.0 – 8.0 | 17 – 25 / 255 | 30 – 49 | 50% |
+
+### Usage Example
+
+```bash
+python3 bsrgan_degrade_dataset.py \
+  --input-dir Data/High/mammo_test \
+  --output-dir Data/Low_BSRGAN/mammo_test \
+  --scale both \
+  --severity all \
+  --variants-per-image 1 \
+  --seed 2026
+````
+
+
+### Arguments Reference
+Argument              | Type   | Default  | Description
+ ------------------   | -----  | -------- | ----------- 
+--input-dir           | path   |Required  | Folder with HR images (scanned recursively).
+--output-dir          | path   |Required  | Destination root for degraded images and degradation_log.csv.
+--scale               | str    | "both"   | Degradation scale(s) to generate: 2, 4, or both.
+--severity            | str    | "all"    | Controlled severity profile: mild, moderate, severe, or all.
+--variants-per-image  | int    | 1        | Number of independent randomized LR samples per image and scale.
+--seed                | int    | None     | Base seed for fully reproducible degradation and sampling.
+--output-format       | str    | "png"    | Output image format (png or jpg). PNG avoids extra compression loss.
+--jpeg-probability    | float  | 0.9      | Probability for the optional in-pipeline JPEG compression stage.
+
+
+### Output Structure and Metadata
+
+Degraded images are organized by severity and scale, accompanied by a `degradation_log.csv`  file containing the exact parameters, randomized operation order, and per-image seed:
+```text
+Data/
+├── degradation_log.csv
+├── Lowx2/
+│   └── mammo_test/
+│       ├── mild/
+│       ├── moderate/
+│       └── severe/
+└── Lowx4/
+    └── mammo_test/
+        ├── mild/
+        ├── moderate/
+        └── severe/
+````
 
 ## Testing
 
-Configure and execute the evaluation script `V_main_test.py`. 
-You can use any dataset, such as `Set5`, `Set14`, or `BSD100`. Place the original high-resolution dataset in the `Data/High/` directory.
+Configure and execute the evaluation script `V_main_test.py`. You can evaluate any dataset (such as `Set5`, `Set14`, `BSD100`, or `mammo_test`) by placing the original high-resolution ground truth images in the `Data/High/` directory.
 
-### Usage Example
+### Usage Examples
+
+**1. Evaluate a pre-degraded BSRGAN dataset (single folder, no method subdirectories):**
 ```bash
-python V_main_test.py --scale 4 --genes_dir outputs4x/mammo_blindSR_20260620/
+python V_main_test.py \
+  --dataset Data/High/mammo_test \
+  --scale 4 \
+  --genes_dir outputs4x/mammo_blindSR_20260620/ \
+  --lr_path Data/Low_BSRGAN/mammo_test/mild/x4 \
+  --out_dir Data/Outx4/mammo_test
+  ````
+**2. Evaluate using the 6-method MST downsampling comparison (with method subdirectories):**
+```bash
+python V_main_test.py \
+  --dataset Data/High/mammo_test \
+  --scale 4 \
+  --genes_dir outputs4x/mammo_blindSR_20260620/ \
+  --mst
 ````
+
+
 ### Arguments Reference
-where: 
+
 Argument   |Type  | Default                  | Description 
  -------   | ---  | ------------------------ | ----------- 
---dataset  | str  | "Data/High/mammo_train"  | Path to HR ground truth images. 
---scale    | int  | 4                        | Upsampling scale factor for Super-Resolution (2,4).
---genes_dir| str  | Required                 | Root directory containing the trained NAS models
---out_dir  | str  | "Data/Outx4/mammo_train" | Root directory where evaluation outputs, checkpoints, and logs will be saved.
---bicubic  | bool | False                    | Execute bicubic downsampling only.
---lr_path  | str  | ""                       | Path to pre-degraded Low-Resolution (LR) images. 
+--dataset  | str  | "Data/High/mammo_test"   | Path to the directory containing HR ground truth images.
+--scale    | int  | 4                        | Upsampling scale factor for Super-Resolution (e.g., 2, 4).
+--genes_dir| str  | Required                 | Root directory containing the trained NAS sub-models (gene_XXX/*best*.keras).
+--out_dir  | str  | "Data/Outx4/mammo_test"  | Root directory where evaluation outputs and CSV logs will be saved.
+--mst      | flag | False                    | If included, evaluates all 6 MST downsampling method subdirectories and creates separate output folders for each method.
+--lr_path  | str  | ""                       | Optional path to pre-degraded LR images. If empty, LR images are auto-generated.
 
-### Degradation and LR Data Behavior
+### Low-Resolution (LR) Data and MST Behavior
 
-* Low-Resolution Data (`--lr_path`):
-  * If `--lr_path` is not provided (left empty), the program will automatically generate the Low-Resolution (LR) images on-the-fly from the HR dataset.
-  * If a directory is provided via --lr_path, the program assumes you already have a pre-degraded LR dataset and will skip the internal degradation process entirely.
-* Degradation Method (`--bicubic`):
-  * Default behavior: The program executes the advanced Med-BSR degradation process to evaluate the models.
-  * Bicubic Only: Adding the `--bicubic` flag disables Med-BSR, forcing the program to generate LR images using standard bicubic downsampling only.
+* Automatic LR Generation (`--lr_path omitted/empty`): The script replaces `"High"` with `"Lowx{scale}"` in the `--dataset` path. If the 6 MST subdirectories (nearest, bilinear, bicubic, lanczos, box, hamming) do not already exist there, it generates them automatically using `generate_lr_images()` and writes `scaling_log_{scale}x.csv`.
+
+* Pre-degraded LR Input (`--lr_path provided`): The script skips image generation completely and evaluates the images located in `--lr_path`.
+
+* Evaluation Mode (`--mst flag`):
+
+  * When `--mst` is omitted (default False), no method subdirectories are created. The script evaluates `--lr_path` directly and saves `register_psnr_ssim.csv` inside each gene_XXX/ folder.
+
+  * When `--mst` is included, the script loops over each method subfolder inside `--lr_path`, creates a corresponding subdirectory for each method under gene_XXX/, and saves `register_psnr_ssim_{method}.csv`.
 
 ### Output Directory Structure
 
-By default, the evaluation results are saved in `Data/Outx4/mammo_val`. Inside this root output directory, the program automatically creates a structured hierarchy for each discovered NAS sub-model and degradation method:
+Inside `--out_dir`, the script creates a folder for each discovered `gene_*` sub-model containing a `*best*.keras` checkpoint.
+
+#### Default (without --mst):
+```text
+Data/Outx4/mammo_test/
+├── gene_001/
+│   ├── restored_image_001.png
+│   ├── ...
+│   └── register_psnr_ssim.csv
+├── gene_002/
+└── ...
+└── gene_005/
+```
+
+#### With `--mst:`
 
 ```text
-Data/Outx4/mammo_val/
+Data/Outx4/mammo_test/
 ├── gene_001/
 │   ├── bicubic/
 │   │   ├── restored_image_001.png
-│   │   ├── restored_image_002.png
+│   │   ├── ...
 │   │   └── register_psnr_ssim_bicubic.csv
 │   ├── bilinear/
 │   │   └── ...
@@ -249,11 +346,13 @@ Data/Outx4/mammo_val/
 ```
 
 Inside each `gene_XXX` folder:
-* Subdirectories by Method: Separate folders are created for each evaluation method: `bicubic`, `bilinear`, `box`, `hamming`, `lanczos`, and `nearest`. Each folder contains the images reconstructed/super-resolved by that specific sub-model.
+* Subdirectories by Method (`--mst flag`): Separate folders are created for each evaluation method: `bicubic`, `bilinear`, `box`, `hamming`, `lanczos`, and `nearest`. Each folder contains the images reconstructed/super-resolved by that specific sub-model.
 * Evaluation Metrics (CSV Reports):
   * Standard Execution: Each method folder contains a summary report named `register_psnr_ssim_{method}.csv` (e.g., register_psnr_ssim_bilinear.csv) tracking the PSNR and SSIM metrics for all processed images.
 
-  * Bicubic-Only Execution (`--bicubic flag`): If the `--bicubic` flag is used, only the bicubic degradation is executed, and the evaluation report inside the bicubic directory will be named simply `register_psnr_ssim.csv` and the subdirectories by method will not be generated.
+  * Bicubic-Only Execution : only the bicubic degradation is executed, and the evaluation report inside the bicubic directory will be named simply `register_psnr_ssim.csv` and the subdirectories by method will not be generated.
+ 
+  * lr_path provided: if a path directory is provided no degradation method will be executed.
 
 
 ## Result Analysis
