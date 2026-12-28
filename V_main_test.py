@@ -30,9 +30,10 @@ from model_test import run_super_resolution_and_psnr
 import os
 import glob
 import argparse
+
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser( description=("Super-resolution Test uning improve Med-BSR degradation and 6-method MST downsampling."))
-    p.add_argument("--dataset", default="Data/High/mammo_train", type=str,
+    p.add_argument("--dataset", default="Data/High/mammo_test", type=str,
                    help="Path to the directory containing High-Resolution (HR) ground truth images.")
     p.add_argument("--scale",   default=4, type=int,
                    help="Upsampling scale factor for Super-Resolution (e.g., 2, 4).")
@@ -40,8 +41,8 @@ def parse_args() -> argparse.Namespace:
                    help="Root directory containing the trained NAS sub-models (e.g., gene_001/, gene_002/).")
     p.add_argument("--out_dir",   default="Data/Outx4/mammo_test",
                    help="Root directory where evaluation outputs, checkpoints, and logs will be saved.")
-    p.add_argument("--bicubic", action="store_false",
-                   help="Disable the full pipeline and only execute bicubic downsampling (default: False).")
+    p.add_argument("--mst", action="store_true",
+                   help="Evaluate across the 6 MST downsampling method subdirectories (default: False).")
     p.add_argument("--lr_path",  metavar="DIR", default="",
                    help="Optional path to pre-degraded Low-Resolution (LR) images. If not provided, LR images will be generated on-the-fly from the HR dataset.")
     return p.parse_args()
@@ -49,7 +50,7 @@ def main() -> None:
     args = parse_args()
     # --- 1. Configuration constants ────────────────────────────────────────
     SCALE_FACTOR = args.scale
-    MST = args.bicubic
+    MST = args.mst
     BASE_PATH = args.genes_dir
     HR_PATH = args.dataset
     LR_PATH = args.lr_path
