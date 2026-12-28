@@ -389,8 +389,8 @@ def main() -> int:
                     np_rng = np.random.default_rng(generated_seed)
                     suffix = f"_v{variant}" if args.variants_per_image > 1 else ""
                     output_rel = relative_path.with_suffix("")
-                    output_path = args.output_dir / severity / f"x{scale}" / output_rel.parent / f"{output_rel.name}{suffix}.{args.output_format}"
-                    trace = Trace(str(relative_path), scale, severity, variant, generated_seed, original_size, original_size)
+                    dataset_name = args.input_dir.name
+                    output_path = args.output_dir / f"Lowx{scale}" / dataset_name / severity / output_rel.parent / f"{output_rel.name}{suffix}.{args.output_format}"                    trace = Trace(str(relative_path), scale, severity, variant, generated_seed, original_size, original_size)
                     try:
                         degraded = degrade_bsrgan_full_image(image.copy(), scale, rng, np_rng, trace, args.jpeg_probability, severity)
                         write_image(output_path, degraded, args.output_format)
