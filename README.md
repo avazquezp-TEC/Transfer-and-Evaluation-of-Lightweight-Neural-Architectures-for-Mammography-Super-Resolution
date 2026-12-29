@@ -39,10 +39,9 @@ This repository requires Python 3.11
 └── 6_mean_psnr_per_seed.py   # Generates figures for paper
 └── bsrgan_degrade_dataset.py # Creation of LR images for testing
 ```
-
 ## Dataset Setup
 
-* **Option 1 (Manual):** Download the file from this [Google Drive Link](https://drive.google.com/file/d/1hBC-JT2JhOR_xeg8wsTaiDIqGcx8_UB5/view?usp=sharing) and unzip it directly into the repository's root folder.
+* **Option 1 (Manual):** Download the file from this [Google Drive Link](https://drive.google.com/drive/folders/13I3turs9mSTZ0lP_7AdtU1S82UerQpir?usp=sharing) and unzip it directly into the repository's root folder.
 * **Option 2 (Automatic):** Run the provided script to download, unzip, and clean up the environment automatically:
   ```bash
   python I_getData.py
